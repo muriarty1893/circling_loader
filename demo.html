@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Loader Boilerplate</title>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Poppins:wght@400&family=Sofia+Sans+Condensed:wght@900&family=Spline+Sans+Mono:wght@300;700&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    * { box-sizing: border-box; }
+    body.loader-is-active { overflow: hidden; }
+
+    #loader {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: #f5f5f5;
+      opacity: 1;
+      transition: opacity 650ms ease;
+    }
+
+    body.loader-is-active #loader { display: block; }
+
+    #loader.loader-is-fading { opacity: 0; }
+
+    #loader-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    #percentage-counter {
+      position: absolute;
+      left: 50%;
+      bottom: 40px;
+      transform: translateX(-50%);
+      font-family: Poppins, sans-serif;
+      font-size: 14px;
+      font-weight: 400;
+      letter-spacing: 2px;
+      color: #000000;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <script>
+    document.body.classList.add('loader-is-active');
+  </script>
+
+  <div id="loader">
+    <canvas id="loader-canvas"></canvas>
+    <div id="percentage-counter">0%</div>
+  </div>
+
+  <main>
+    <!-- Your page content goes here. -->
+  </main>
+
+  <script
+    src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
+    integrity="sha512-dLxUelApnYxpLt6K2iomGngnHO83iUvZytA3YjDUCjT0HDOHKXnVYdf3hU4JjM8uEhxf9nD1/ey98U3t2vZ0qQ=="
+    crossorigin="anonymous"
+    referrerpolicy="no-referrer"
+  ></script>
+  <script>
+  (function () {
+    var CONFIG =     {
+          "textColor": "#000000",
+          "bgColor": "#f5f5f5",
+          "globe1Text": "MURAT     EKER     >     COMPUTER     ENGINEER     &     SERVER-SIDE     ",
+          "globe1Font": "Sofia Sans Condensed",
+          "globe1Weight": 900,
+          "globe1HeightScale": 1.45,
+          "globe1Y": 0.35,
+          "globe2Text": "MACHINE LEARNING       ●       BACKEND DEVELOPMENT       ●       SERVER-SIDE SYSTEMS       ●       PORTFOLIO       ●      ",
+          "globe2Font": "Spline Sans Mono",
+          "globe2Weight": 300,
+          "globe2HeightScale": 1,
+          "globe2Dot": "●",
+          "globe2DotScale": 0.65,
+          "globe2Y": -0.15,
+          "radius": 1.5,
+          "loaderY": 0,
+          "tilt": 0.13,
+          "parallax": 0.4,
+          "globe1Speed": 0.0004,
+          "globe2Speed": 0.0008,
+          "showOncePerSession": false,
+          "minDuration": 5000,
+          "fadeDuration": 650,
+          "maxProgressBeforeLoad": 95
+    };
+    var SESSION_KEY = 'loaderBoilerplateShown';
+    var loaderEl = document.getElementById('loader');
+    var counterEl = document.getElementById('percentage-counter');
+    var canvasEl = document.getElementById('loader-canvas');
+    var startedAt = Date.now();
+    var animationId = 0;
+    var progressTimer = 0;
+    var progress = 0;
+    var pageDone = document.readyState === 'complete';
+    var fontsDone = !document.fonts;
+    var hidden = false;
+    var scene = new THREE.Scene();
+    var camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    var renderer = new THREE.WebGLRenderer({
+      canvas: canvasEl,
+      antialias: true
+    });
+    var loaderGroup = new THREE.Group();
+    var globe1 = null;
+    var globe2 = null;
+    var mouse = { x: 0, y: 0 };
+    var target = { x: 0, y: 0 };
+
+    if (!loaderEl || !counterEl || !canvasEl || !window.THREE) return;
+
+    if (CONFIG.showOncePerSession && sessionStorage.getItem(SESSION_KEY)) {
+      document.body.classList.remove('loader-is-active');
+      loaderEl.style.display = 'none';
+      return;
+    }
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearColor(CONFIG.bgColor);
+    scene.add(new THREE.AmbientLight(0xffffff, 1));
+    scene.add(loaderGroup);
+    camera.position.set(0, 0, 6);
+
+    function createTextTexture(text, heightScale, fontWeight, fontFamily, dotGlyph, dotScale) {
+      var canvas = document.createElement('canvas');
+      var context = canvas.getContext('2d');
+      canvas.width = 8192;
+      canvas.height = 4096;
+
+      var phrase = text + ' ';
+      context.font = fontWeight + ' 100px "' + fontFamily + '", sans-serif';
+      var finalSize = 100 * (canvas.width / context.measureText(phrase).width);
+      context.fillStyle = CONFIG.textColor;
+      context.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+      context.lineWidth = finalSize * 0.018;
+      context.lineJoin = 'round';
+      context.textBaseline = 'middle';
+
+      if (!dotGlyph) {
+        context.font = fontWeight + ' ' + finalSize + 'px "' + fontFamily + '", sans-serif';
+        context.textAlign = 'center';
+        drawScaledText(context, phrase, canvas.width / 2, canvas.height / 2, heightScale);
+      } else {
+        drawTextWithScaledDots(context, phrase, canvas, finalSize, heightScale, fontWeight, fontFamily, dotGlyph, dotScale);
+      }
+
+      var texture = new THREE.CanvasTexture(canvas);
+      texture.minFilter = THREE.LinearMipmapLinearFilter;
+      texture.magFilter = THREE.LinearFilter;
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.ClampToEdgeWrapping;
+      texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      texture.needsUpdate = true;
+      return texture;
+    }
+
+    function drawScaledText(context, text, x, y, heightScale) {
+      context.save();
+      context.translate(x, y);
+      context.scale(1, heightScale);
+      context.strokeText(text, 0, 0);
+      context.fillText(text, 0, 0);
+      context.restore();
+    }
+
+    function drawTextWithScaledDots(context, text, canvas, finalSize, heightScale, fontWeight, fontFamily, dotGlyph, dotScale) {
+      var segments = text.split(dotGlyph);
+      var x = canvas.width / 2 - context.measureText(text).width / 2;
+      var y = canvas.height / 2;
+
+      for (var index = 0; index < segments.length; index += 1) {
+        context.font = fontWeight + ' ' + finalSize + 'px "' + fontFamily + '", sans-serif';
+        drawScaledText(context, segments[index], x, y, heightScale);
+        x += context.measureText(segments[index]).width;
+
+        if (index < segments.length - 1) {
+          context.font = fontWeight + ' ' + finalSize * dotScale + 'px "' + fontFamily + '", sans-serif';
+          drawScaledText(context, dotGlyph, x, y, heightScale);
+          x += context.measureText(dotGlyph).width;
+        }
+      }
+    }
+
+    function createTextSphere(text, heightScale, fontWeight, fontFamily, dotGlyph, dotScale) {
+      var group = new THREE.Group();
+      var texture = createTextTexture(text, heightScale, fontWeight, fontFamily, dotGlyph, dotScale);
+      var material = new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      group.add(new THREE.Mesh(new THREE.SphereGeometry(CONFIG.radius, 64, 64), material));
+      group.userData.tex = texture;
+      return group;
+    }
+
+    function setupLoader() {
+      globe1 = createTextSphere(CONFIG.globe1Text, CONFIG.globe1HeightScale, CONFIG.globe1Weight, CONFIG.globe1Font);
+      globe2 = createTextSphere(CONFIG.globe2Text, CONFIG.globe2HeightScale, CONFIG.globe2Weight, CONFIG.globe2Font, CONFIG.globe2Dot, CONFIG.globe2DotScale);
+      globe1.position.set(0, CONFIG.globe1Y, 0);
+      globe2.position.set(0, CONFIG.globe2Y, 0);
+      globe1.userData.tex.offset.x = -25 / 64;
+      loaderGroup.position.y = CONFIG.loaderY;
+      loaderGroup.rotation.x = CONFIG.tilt;
+      loaderGroup.add(globe1, globe2);
+
+      window.addEventListener('mousemove', function (event) {
+        mouse.x = event.clientX / window.innerWidth * 2 - 1;
+        mouse.y = event.clientY / window.innerHeight * 2 - 1;
+      });
+
+      animate();
+    }
+
+    function animate() {
+      if (hidden) return;
+      animationId = requestAnimationFrame(animate);
+      if (!globe1 || !globe2) return;
+
+      globe1.userData.tex.offset.x += CONFIG.globe1Speed;
+      globe2.userData.tex.offset.x += CONFIG.globe2Speed;
+      target.x += (mouse.y * CONFIG.parallax - target.x) * 0.05;
+      target.y += (mouse.x * CONFIG.parallax - target.y) * 0.05;
+      loaderGroup.rotation.x = CONFIG.tilt + target.x;
+      loaderGroup.rotation.y = target.y;
+      renderer.render(scene, camera);
+    }
+
+    function canFinish() {
+      return pageDone && fontsDone && Date.now() - startedAt >= CONFIG.minDuration;
+    }
+
+    function tickProgress() {
+      if (hidden) return;
+      progress += canFinish() ? 8 : 1.4;
+      progress = Math.min(progress, canFinish() ? 100 : CONFIG.maxProgressBeforeLoad);
+      counterEl.textContent = Math.round(progress) + '%';
+
+      if (progress >= 100) {
+        hideLoader();
+      } else {
+        progressTimer = window.setTimeout(tickProgress, 60);
+      }
+    }
+
+    function hideLoader() {
+      if (hidden) return;
+      hidden = true;
+      window.clearTimeout(progressTimer);
+      window.cancelAnimationFrame(animationId);
+      loaderEl.classList.add('loader-is-fading');
+      sessionStorage.setItem(SESSION_KEY, 'true');
+
+      window.setTimeout(function () {
+        loaderEl.style.display = 'none';
+        document.body.classList.remove('loader-is-active');
+        disposeLoader();
+      }, CONFIG.fadeDuration);
+    }
+
+    function showLoader() {
+      hidden = false;
+      progress = 0;
+      startedAt = Date.now();
+      counterEl.textContent = '0%';
+      loaderEl.style.display = 'block';
+      loaderEl.classList.remove('loader-is-fading');
+      document.body.classList.add('loader-is-active');
+      if (!globe1 || !globe2) setupLoader();
+      animate();
+      tickProgress();
+    }
+
+    function disposeLoader() {
+      loaderGroup.traverse(function (object) {
+        if (object.geometry) object.geometry.dispose();
+        if (object.material) {
+          if (object.material.map) object.material.map.dispose();
+          object.material.dispose();
+        }
+      });
+      renderer.dispose();
+    }
+
+    function handleResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    window.LoaderBoilerplate = {
+      hide: hideLoader,
+      show: showLoader,
+      config: CONFIG
+    };
+
+    window.addEventListener('load', function () { pageDone = true; });
+    window.addEventListener('resize', handleResize);
+
+    if (document.fonts) {
+      document.fonts.ready.then(function () {
+        fontsDone = true;
+        setupLoader();
+      });
+    } else {
+      setupLoader();
+    }
+
+    tickProgress();
+  })();
+  </script>
+</body>
+</html>
